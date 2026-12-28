@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} — {{.Subject}}</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #d8dee8;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #b91c1c;
+      --accent-soft: #fef2f2;
+      --min-bg: #ecfdf5;
+      --min-text: #065f46;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 40px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 5px solid var(--accent);
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin-bottom: 18px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid #fecaca;
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.55rem;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .subject {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--text);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .meta-item span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .meta-item strong {
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      overflow-wrap: anywhere;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+
+    .kpi-label {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      font-family: var(--mono);
+    }
+
+    .kpi-sub {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 0.83rem;
+      overflow-wrap: anywhere;
+    }
+
+    section.panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+
+    section.panel h2 {
+      margin: 0 0 12px;
+      font-size: 1.15rem;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    td.num, th.num {
+      text-align: right;
+      font-family: var(--mono);
+      white-space: nowrap;
+    }
+
+    tr.is-min td {
+      background: var(--min-bg);
+      color: var(--min-text);
+      font-weight: 600;
+    }
+
+    .status-note {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .empty-msg {
+      margin: 0;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+    }
+
+    footer.notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 20px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    footer.notes ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="badge">Варіант {{.VariantID}} — {{.VariantName}}</div>
+      <h1>{{.Title}}</h1>
+      <p class="subject">Предметний параметр: {{.Subject}}</p>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span>Походження набору</span>
+          <strong>{{.Source}}</strong>
+        </div>
+        <div class="meta-item">
+          <span>Режим поточного запуску</span>
+          <strong>{{.RunMode}}</strong>
+        </div>
+        <div class="meta-item">
+          <span>Час отримання даних (RFC 3339)</span>
+          <strong>{{.CapturedAt}}</strong>
+        </div>
+        <div class="meta-item">
+          <span>Час створення звіту (RFC 3339)</span>
+          <strong>{{.GeneratedAt}}</strong>
+        </div>
+        <div class="meta-item">
+          <span>Seed генератора</span>
+          <strong>{{.SeedText}}</strong>
+        </div>
+        <div class="meta-item">
+          <span>Одиниці вимірювання</span>
+          <strong>{{.Unit}} (мілісекунди)</strong>
+        </div>
+      </div>
+    </header>
+
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Кількість кіл</div>
+        <div class="kpi-value">{{.Count}}</div>
+        <div class="kpi-sub">допустимо: 5–100</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Сумарний час</div>
+        <div class="kpi-value">{{.SumClock}}</div>
+        <div class="kpi-sub">{{.SumMs}} {{.Unit}}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Мінімальне коло</div>
+        <div class="kpi-value">{{.MinClock}}</div>
+        <div class="kpi-sub">{{.MinMs}} {{.Unit}} · кола № {{.MinLapNumbersText}}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Максимальне коло</div>
+        <div class="kpi-value">{{.MaxClock}}</div>
+        <div class="kpi-sub">{{.MaxMs}} {{.Unit}}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Середній час</div>
+        <div class="kpi-value">{{.AvgClock}}</div>
+        <div class="kpi-sub">{{.AvgMsText}} {{.Unit}}</div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <h2>Розподіл за категоріями</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Категорія</th>
+              <th scope="col">Діапазон</th>
+              <th scope="col" class="num">Кількість</th>
+              <th scope="col" class="num">Частка</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Categories}}
+            <tr>
+              <td>{{.Name}}</td>
+              <td>{{.RangeLabel}}</td>
+              <td class="num">{{.Count}}</td>
+              <td class="num">{{.ShareText}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Повтори значень</h2>
+      {{if .HasDuplicates}}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" class="num">Час (хв:с)</th>
+              <th scope="col" class="num">Точне значення ({{.Unit}})</th>
+              <th scope="col" class="num">Частота</th>
+              <th scope="col">Позиції (1-індексовані)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Duplicates}}
+            <tr>
+              <td class="num">{{.Clock}}</td>
+              <td class="num">{{.ValueMs}}</td>
+              <td class="num">{{.Count}}</td>
+              <td>{{.PositionsText}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{else}}
+      <p class="empty-msg">Повторів не виявлено.</p>
+      {{end}}
+      <p class="status-note">
+        {{if .DuplicateChecksMatch}}Звірка алгоритмів O(n²) і O(n): результати збігаються.{{else}}Увага: результати алгоритмів O(n²) і O(n) різняться.{{end}}
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>Повний набір вихідних значень</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" class="num">№ кола</th>
+              <th scope="col" class="num">Час (хв:с)</th>
+              <th scope="col" class="num">Значення ({{.Unit}})</th>
+              <th scope="col">Категорія</th>
+              <th scope="col">Примітка</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Laps}}
+            <tr{{if .IsMin}} class="is-min"{{end}}>
+              <td class="num">{{.Position}}</td>
+              <td class="num">{{.Clock}}</td>
+              <td class="num">{{.ValueMs}}</td>
+              <td>{{.Category}}</td>
+              <td>{{if .IsMin}}Мінімальне коло{{else}}—{{end}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="notes">
+      <strong>Пояснення показників і правила округлення</strong>
+      <ul>
+        <li>У JSON зберігаються лише первинні цілочисельні значення часу в мілісекундах (<code>ms</code>) без округлення; статистика в офлайн-режимі обчислюється повторно.</li>
+        <li>Компактний формат <code>хв:с</code> (наприклад, <code>1:40</code>) відображає цілу кількість секунд (залишок мілісекунд відкидається); поруч завжди вказано точне значення в <code>ms</code>.</li>
+        <li>Середнє значення у <code>ms</code> округлюється для відображення до 2 знаків після коми, частки категорій — до 1 знака після коми.</li>
+        <li>Позиції кіл і номери мінімальних кіл нумеруються з 1 у порядку їхнього обходу; повтори відсортовано за зростанням тривалості.</li>
+      </ul>
+    </footer>
+  </div>
+</body>
+</html>
