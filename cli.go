@@ -19,13 +19,18 @@ const (
 	exitRuntimeErr = 1
 	exitCLIErr     = 2
 
-	appVersion = "1.1.0 (ЛР № 4, варіант 17)"
+	appVersion = "1.2.0 (ЛР № 4, варіант 17)"
 )
 
 type deps struct {
 	stdout io.Writer
 	stderr io.Writer
 	now    func() time.Time
+}
+
+type namedPath struct {
+	label string
+	path  string
 }
 
 func run(args []string, d deps) int {
@@ -64,27 +69,44 @@ func run(args []string, d deps) int {
 	}
 }
 
+func checkDistinctPaths(paths []namedPath) error {
+	for i := 0; i < len(paths); i++ {
+		for j := i + 1; j < len(paths); j++ {
+			same, err := storage.SamePath(paths[i].path, paths[j].path)
+			if err != nil {
+				return fmt.Errorf("помилка перевірки шляхів: %w", err)
+			}
+			if same {
+				return fmt.Errorf("шляхи %s і %s не можуть збігатися", paths[i].label, paths[j].label)
+			}
+		}
+	}
+	return nil
+}
+
 func runAnalyze(args []string, d deps) int {
 	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
 	var (
-		mode       string
-		count      int
-		subject    string
-		seed       int64
-		savePath   string
-		inputPath  string
-		reportPath string
+		mode           string
+		count          int
+		subject        string
+		seed           int64
+		savePath       string
+		inputPath      string
+		reportPath     string
+		jsonReportPath string
 	)
 
 	fs.StringVar(&mode, "mode", "online", "Режим роботи: online або offline")
 	fs.IntVar(&count, "count", 0, "Кількість кіл (5..100, лише online)")
 	fs.StringVar(&subject, "subject", "", "Назва сесії або пілота (лише online)")
 	fs.Int64Var(&seed, "seed", 0, "Необов'язковий seed генератора (лише online)")
-	fs.StringVar(&savePath, "save", "", "Шлях нового JSON-файла (лише online)")
+	fs.StringVar(&savePath, "save", "", "Шлях нового JSON-файла набору (лише online)")
 	fs.StringVar(&inputPath, "input", "", "Шлях JSON-файла для читання (лише offline; типово dataset.json)")
 	fs.StringVar(&reportPath, "report", "", "Шлях нового HTML-звіту")
+	fs.StringVar(&jsonReportPath, "json-report", "", "Шлях нового JSON-звіту (пілот, найкращий час, відставання по колах)")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -126,6 +148,10 @@ func runAnalyze(args []string, d deps) int {
 		fmt.Fprintln(d.stderr, "Помилка: прапорець --report не може мати порожній шлях.")
 		return exitCLIErr
 	}
+	if seen["json-report"] && strings.TrimSpace(jsonReportPath) == "" {
+		fmt.Fprintln(d.stderr, "Помилка: прапорець --json-report не може мати порожній шлях.")
+		return exitCLIErr
+	}
 
 	var ds analyzer.Dataset
 	var err error
@@ -151,16 +177,20 @@ func runAnalyze(args []string, d deps) int {
 			fmt.Fprintf(d.stderr, "Помилка: %v\n", err)
 			return exitCLIErr
 		}
-		if seen["save"] && seen["report"] {
-			same, err := storage.SamePath(savePath, reportPath)
-			if err != nil {
-				fmt.Fprintf(d.stderr, "Помилка перевірки шляхів: %v\n", err)
-				return exitCLIErr
-			}
-			if same {
-				fmt.Fprintln(d.stderr, "Помилка: шляхи --save і --report не можуть збігатися.")
-				return exitCLIErr
-			}
+
+		var paths []namedPath
+		if seen["save"] {
+			paths = append(paths, namedPath{label: "--save", path: savePath})
+		}
+		if seen["report"] {
+			paths = append(paths, namedPath{label: "--report", path: reportPath})
+		}
+		if seen["json-report"] {
+			paths = append(paths, namedPath{label: "--json-report", path: jsonReportPath})
+		}
+		if err := checkDistinctPaths(paths); err != nil {
+			fmt.Fprintf(d.stderr, "Помилка: %v.\n", err)
+			return exitCLIErr
 		}
 
 		var seedPtr *int64
@@ -196,16 +226,17 @@ func runAnalyze(args []string, d deps) int {
 		if !seen["input"] {
 			inputPath = storage.DefaultDatasetPath
 		}
+
+		paths := []namedPath{{label: "--input", path: inputPath}}
 		if seen["report"] {
-			same, err := storage.SamePath(inputPath, reportPath)
-			if err != nil {
-				fmt.Fprintf(d.stderr, "Помилка перевірки шляхів: %v\n", err)
-				return exitCLIErr
-			}
-			if same {
-				fmt.Fprintln(d.stderr, "Помилка: шляхи --input і --report не можуть збігатися.")
-				return exitCLIErr
-			}
+			paths = append(paths, namedPath{label: "--report", path: reportPath})
+		}
+		if seen["json-report"] {
+			paths = append(paths, namedPath{label: "--json-report", path: jsonReportPath})
+		}
+		if err := checkDistinctPaths(paths); err != nil {
+			fmt.Fprintf(d.stderr, "Помилка: %v.\n", err)
+			return exitCLIErr
 		}
 
 		ds, err = storage.LoadDatasetFile(inputPath)
@@ -221,7 +252,9 @@ func runAnalyze(args []string, d deps) int {
 		return exitRuntimeErr
 	}
 
-	// Повністю готуємо обидва файли в пам'яті до будь-якого запису на диск.
+	// Повністю готуємо всі вихідні файли в пам'яті до будь-якого запису на диск.
+	generatedAt := d.now()
+
 	var jsonBytes []byte
 	if seen["save"] {
 		jsonBytes, err = storage.EncodeDataset(ds)
@@ -231,10 +264,20 @@ func runAnalyze(args []string, d deps) int {
 		}
 	}
 
+	var jsonReportBytes []byte
+	if seen["json-report"] {
+		jsonRep := report.BuildJSONReport(res, generatedAt)
+		jsonReportBytes, err = report.MarshalJSONReport(jsonRep)
+		if err != nil {
+			fmt.Fprintf(d.stderr, "Помилка підготовки JSON-звіту: %v\n", err)
+			return exitRuntimeErr
+		}
+	}
+
 	var htmlBytes []byte
 	if seen["report"] {
 		var buf bytes.Buffer
-		view := report.BuildView(res, mode, d.now())
+		view := report.BuildView(res, mode, generatedAt)
 		if err := report.Render(&buf, view); err != nil {
 			fmt.Fprintf(d.stderr, "Помилка формування HTML-звіту: %v\n", err)
 			return exitRuntimeErr
@@ -242,30 +285,47 @@ func runAnalyze(args []string, d deps) int {
 		htmlBytes = buf.Bytes()
 	}
 
-	// Записуємо JSON першим, потім HTML.
-	jsonSaved := false
+	// Записуємо файли (спочатку JSON набору, далі JSON-звіт, потім HTML-звіт).
+	created := make([]string, 0, 3)
+
 	if seen["save"] {
 		if err := storage.WriteNewFile(savePath, jsonBytes); err != nil {
 			fmt.Fprintf(d.stderr, "Помилка збереження JSON: %v\n", err)
 			return exitRuntimeErr
 		}
-		jsonSaved = true
+		created = append(created, savePath)
+	}
+
+	if seen["json-report"] {
+		if err := storage.WriteNewFile(jsonReportPath, jsonReportBytes); err != nil {
+			if len(created) > 0 {
+				fmt.Fprintf(d.stderr, "Помилка збереження JSON-звіту: %v. Увага: уже створено файли: %s.\n", err, strings.Join(created, ", "))
+			} else {
+				fmt.Fprintf(d.stderr, "Помилка збереження JSON-звіту: %v\n", err)
+			}
+			return exitRuntimeErr
+		}
+		created = append(created, jsonReportPath)
 	}
 
 	if seen["report"] {
 		if err := storage.WriteNewFile(reportPath, htmlBytes); err != nil {
-			if jsonSaved {
-				fmt.Fprintf(d.stderr, "Помилка збереження HTML-звіту: %v. Увага: JSON-файл %q уже створено.\n", err, savePath)
+			if len(created) > 0 {
+				fmt.Fprintf(d.stderr, "Помилка збереження HTML-звіту: %v. Увага: уже створено файли: %s.\n", err, strings.Join(created, ", "))
 			} else {
 				fmt.Fprintf(d.stderr, "Помилка збереження HTML-звіту: %v\n", err)
 			}
 			return exitRuntimeErr
 		}
+		created = append(created, reportPath)
 	}
 
 	fmt.Fprint(d.stdout, analyzer.FormatConsole(res, mode))
 	if seen["save"] {
 		fmt.Fprintf(d.stdout, "\nJSON збережено у: %s\n", savePath)
+	}
+	if seen["json-report"] {
+		fmt.Fprintf(d.stdout, "JSON-звіт збережено у: %s\n", jsonReportPath)
 	}
 	if seen["report"] {
 		fmt.Fprintf(d.stdout, "HTML-звіт збережено у: %s\n", reportPath)
@@ -302,11 +362,11 @@ func analyzeHelpText() string {
 Режими роботи (--mode):
   online   (за замовчуванням) — генерація нового навчального набору
            Обов'язкові: --count (5..100), --subject (непорожній, до 100 символів)
-           Необов'язкові: --seed, --save PATH, --report PATH
+           Необов'язкові: --seed, --save PATH, --json-report PATH, --report PATH
            Заборонений: --input
 
   offline  — повторний аналіз набору з JSON-файла без виклику генератора
-           Необов'язкові: --input PATH (типово dataset.json відносно поточного каталогу), --report PATH
+           Необов'язкові: --input PATH (типово dataset.json відносно поточного каталогу), --json-report PATH, --report PATH
            Заборонені: --count, --subject, --seed, --save
 
 Правила безпеки файлів:
@@ -320,6 +380,7 @@ func analyzeHelpText() string {
   lav-analyzer analyze --count 20 --subject "Гран-прі Монако" --seed 42
   lav-analyzer analyze --mode online --count 20 --subject "Гран-прі Монако" --seed 42 --save dataset.json --report report-online.html
   lav-analyzer analyze --mode offline
+  lav-analyzer analyze --mode offline --input dataset.json --json-report report-export.json
   lav-analyzer analyze --mode offline --input dataset.json --report report-offline.html
 `
 }
